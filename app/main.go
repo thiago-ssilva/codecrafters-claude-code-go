@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -35,73 +36,91 @@ func main() {
 	}
 
 	client := openai.NewClient(option.WithAPIKey(apiKey), option.WithBaseURL(baseUrl))
-	resp, err := client.Chat.Completions.New(context.Background(),
-		openai.ChatCompletionNewParams{
-			Model: model,
-			Messages: []openai.ChatCompletionMessageParamUnion{
-				{
-					OfUser: &openai.ChatCompletionUserMessageParam{
-						Content: openai.ChatCompletionUserMessageParamContentUnion{
-							OfString: openai.String(prompt),
-						},
-					},
+
+	messages := []openai.ChatCompletionMessageParamUnion{
+		{
+			OfUser: &openai.ChatCompletionUserMessageParam{
+				Content: openai.ChatCompletionUserMessageParamContentUnion{
+					OfString: openai.String(prompt),
 				},
 			},
-			Tools: []openai.ChatCompletionToolUnionParam{
-				openai.ChatCompletionFunctionTool(openai.FunctionDefinitionParam{
-					Name:        "Read",
-					Description: openai.String("Read and return the contents of a file"),
-					Parameters: openai.FunctionParameters{
-						"type": "object",
-						"properties": map[string]any{
-							"file_path": map[string]any{
-								"type":        "string",
-								"description": "The path to the file to read",
-							},
-						},
-						"required": []string{"file_path"},
-					},
-				}),
-			},
 		},
-	)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "error: %v\n", err)
-		os.Exit(1)
-	}
-	if len(resp.Choices) == 0 {
-		panic("No choices in response")
 	}
 
-	// You can use print statements as follows for debugging, they'll be visible when running tests.
-	fmt.Fprintln(os.Stderr, "Logs from your program will appear here!")
+	for {
+		resp, err := client.Chat.Completions.New(context.Background(),
+			openai.ChatCompletionNewParams{
+				Model:    model,
+				Messages: messages,
+				Tools: []openai.ChatCompletionToolUnionParam{
+					openai.ChatCompletionFunctionTool(openai.FunctionDefinitionParam{
+						Name:        "Read",
+						Description: openai.String("Read and return the contents of a file"),
+						Parameters: openai.FunctionParameters{
+							"type": "object",
+							"properties": map[string]any{
+								"file_path": map[string]any{
+									"type":        "string",
+									"description": "The path to the file to read",
+								},
+							},
+							"required": []string{"file_path"},
+						},
+					}),
+				},
+			},
+		)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "error: %v\n", err)
+			os.Exit(1)
+		}
+		if len(resp.Choices) == 0 {
+			panic("No choices in response")
+		}
 
-	responseMessage := resp.Choices[0].Message
+		message := resp.Choices[0].Message
 
-	if len(responseMessage.ToolCalls) > 0 {
-		toolCall := responseMessage.ToolCalls[0].Function
+		messages = append(messages, message.ToParam())
 
-		switch toolCall.Name {
-		case "Read":
-			var readArgs struct {
-				FilePath string `json:"file_path"`
-			}
+		if len(message.ToolCalls) == 0 {
+			fmt.Print(message.Content)
+			break
+		}
 
-			if err := json.Unmarshal([]byte(toolCall.Arguments), &readArgs); err != nil {
-				panic(err)
-			}
-
-			data, err := os.ReadFile(readArgs.FilePath)
+		for _, tool := range message.ToolCalls {
+			resp, err := execTool(tool)
 			if err != nil {
 				panic(err)
 			}
 
-			fmt.Print(string(data))
+			openai.ToolMessage(resp, tool.ID)
 
-		default:
-			panic("Invalid tool")
+			messages = append(messages, openai.ToolMessage(resp, tool.ID))
 		}
 	}
+}
 
-	fmt.Print(responseMessage.Content)
+func execTool(tool openai.ChatCompletionMessageToolCallUnion) (string, error) {
+	fn := tool.Function
+
+	switch fn.Name {
+	case "Read":
+
+		var readArgs struct {
+			FilePath string `json:"file_path"`
+		}
+
+		if err := json.Unmarshal([]byte(fn.Arguments), &readArgs); err != nil {
+			return "", err
+		}
+
+		data, err := os.ReadFile(readArgs.FilePath)
+		if err != nil {
+			return "", err
+		}
+
+		return string(data), nil
+	default:
+		return "", errors.New("invalid tool")
+	}
 }

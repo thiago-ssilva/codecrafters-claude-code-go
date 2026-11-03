@@ -105,7 +105,9 @@ func Resolve(prompt string, skills []Skill) []string {
 
 	messages := make([]string, 0, len(matched))
 	for _, skill := range matched {
-		messages = append(messages, replaceArguments(skill.Body, rest))
+		body := replaceArguments(skill.Body, rest)
+		info := fmt.Sprintf("Skill: %s (located at %s)\nPaths in the instructions below are relative to that folder.\n\n", skill.Name, skill.Path)
+		messages = append(messages, info+body)
 	}
 	return messages
 }

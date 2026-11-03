@@ -80,7 +80,7 @@ func main() {
 		for _, tool := range message.ToolCalls {
 			resp, err := toolRegistry.Call(tool.Function.Name, tool.Function.Arguments)
 			if err != nil {
-				panic(err)
+				resp = fmt.Sprintf("%s\nTool error: %v", resp, err)
 			}
 
 			messages = append(messages, openai.ToolMessage(resp, tool.ID))

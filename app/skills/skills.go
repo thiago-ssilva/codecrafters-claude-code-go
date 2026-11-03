@@ -14,6 +14,7 @@ type Skill struct {
 	Name        string `yaml:"name"`
 	Description string `yaml:"description"`
 	Body        string `yaml:"-"`
+	Path        string `yaml:"-"`
 }
 
 func Load(dir string) ([]Skill, error) {
@@ -34,7 +35,9 @@ func Load(dir string) ([]Skill, error) {
 
 		skill := Skill{}
 
-		data, err := os.ReadFile(filepath.Join(dir, entry.Name(), "SKILL.md"))
+		path := filepath.Join(dir, entry.Name())
+
+		data, err := os.ReadFile(filepath.Join(path, "SKILL.md"))
 		if err != nil {
 			return nil, err
 		}
@@ -56,6 +59,8 @@ func Load(dir string) ([]Skill, error) {
 		}
 
 		skill.Body = strings.TrimSpace(body)
+		skill.Path = path
+
 		skills = append(skills, skill)
 	}
 
@@ -68,7 +73,7 @@ func Describe(skills []Skill) string {
 	sb.WriteString("You have access to the following skills:\n\n")
 
 	for _, skill := range skills {
-		fmt.Fprintf(&sb, "- %s: %s\n", skill.Name, skill.Description)
+		fmt.Fprintf(&sb, "- %s: (located at %s)\n%s\n", skill.Name, skill.Path, skill.Description)
 	}
 
 	return sb.String()

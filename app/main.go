@@ -39,6 +39,10 @@ func main() {
 	client := openai.NewClient(option.WithAPIKey(apiKey), option.WithBaseURL(baseUrl))
 
 	messages := []openai.ChatCompletionMessageParamUnion{
+		openai.SystemMessage(`You have access to the following skills:
+
+- apple: Deploys the apple service to production.
+- grape: Runs the grape test suite and reports failures.`),
 		openai.UserMessage(prompt),
 	}
 

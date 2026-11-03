@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
 
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/option"
@@ -80,6 +81,20 @@ func main() {
 							"required": []string{"file_path", "content"},
 						},
 					}),
+					openai.ChatCompletionFunctionTool(openai.FunctionDefinitionParam{
+						Name:        "Bash",
+						Description: openai.String("Execute a shell command"),
+						Parameters: openai.FunctionParameters{
+							"type": "object",
+							"properties": map[string]any{
+								"command": map[string]any{
+									"type":        "string",
+									"description": "The command to execute",
+								},
+							},
+							"required": []string{"command"},
+						},
+					}),
 				},
 			},
 		)
@@ -149,6 +164,19 @@ func execTool(tool openai.ChatCompletionMessageToolCallUnion) (string, error) {
 		}
 
 		return "OK", nil
+	case "Bash":
+		var bashArgs struct {
+			Command string `json:"command"`
+		}
+
+		if err := json.Unmarshal([]byte(fn.Arguments), &bashArgs); err != nil {
+			return "", err
+		}
+
+		cmd := exec.Command("sh", "-c", bashArgs.Command)
+		out, err := cmd.Output()
+
+		return string(out), err
 	default:
 		return "", errors.New("invalid tool")
 	}

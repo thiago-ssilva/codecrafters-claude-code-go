@@ -60,3 +60,28 @@ func Load(dir string) ([]Skill, error) {
 
 	return skills, nil
 }
+
+func Describe(skills []Skill) string {
+	var sb strings.Builder
+
+	sb.WriteString("You have access to the following skills:\n\n")
+
+	for _, skill := range skills {
+		fmt.Fprintf(&sb, "- %s: %s\n", skill.Name, skill.Description)
+	}
+
+	return sb.String()
+}
+
+func Resolve(prompt string, skills []Skill) string {
+	if potentialSkill, ok := strings.CutPrefix(prompt, "/"); ok {
+		for _, skill := range skills {
+			if skill.Name == potentialSkill {
+				prompt = skill.Body
+				break
+			}
+		}
+	}
+
+	return prompt
+}

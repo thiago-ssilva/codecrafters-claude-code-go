@@ -5,7 +5,6 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"strings"
 
 	"github.com/codecrafters-io/claude-code-starter-go/app/skills"
 	"github.com/codecrafters-io/claude-code-starter-go/app/tools"
@@ -38,30 +37,14 @@ func main() {
 
 	client := openai.NewClient(option.WithAPIKey(apiKey), option.WithBaseURL(baseUrl))
 
-	skills, err := skills.Load(".claude/skills")
+	loadedSkills, err := skills.Load(".claude/skills")
 	if err != nil {
 		panic("error loading skills")
 	}
-	var sb strings.Builder
-
-	sb.WriteString("You have access to the following skills:\n\n")
-
-	for _, skill := range skills {
-		fmt.Fprintf(&sb, "- %s: %s\n", skill.Name, skill.Description)
-	}
-
-	if potentialSkill, ok := strings.CutPrefix(prompt, "/"); ok {
-		for _, skill := range skills {
-			if skill.Name == potentialSkill {
-				prompt = skill.Body
-				break
-			}
-		}
-	}
 
 	messages := []openai.ChatCompletionMessageParamUnion{
-		openai.SystemMessage(sb.String()),
-		openai.UserMessage(prompt),
+		openai.SystemMessage(skills.Describe(loadedSkills)),
+		openai.UserMessage(skills.Resolve(prompt, loadedSkills)),
 	}
 
 	toolRegistry := tools.NewRegistry(tools.NewRead(), tools.NewWrite(), tools.NewBash())
@@ -96,8 +79,6 @@ func main() {
 			if err != nil {
 				panic(err)
 			}
-
-			openai.ToolMessage(resp, tool.ID)
 
 			messages = append(messages, openai.ToolMessage(resp, tool.ID))
 		}

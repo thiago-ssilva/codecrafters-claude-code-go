@@ -61,6 +61,25 @@ func main() {
 							"required": []string{"file_path"},
 						},
 					}),
+					openai.ChatCompletionFunctionTool(openai.FunctionDefinitionParam{
+						Name:        "Write",
+						Description: openai.String("Write content to a file"),
+						Parameters: openai.FunctionParameters{
+							"type": "object",
+							"properties": map[string]any{
+								"file_path": map[string]any{
+									"type":        "string",
+									"description": "The path to the file to write to",
+								},
+
+								"content": map[string]any{
+									"type":        "string",
+									"description": "The content to write to the file",
+								},
+							},
+							"required": []string{"file_path", "content"},
+						},
+					}),
 				},
 			},
 		)
@@ -114,6 +133,22 @@ func execTool(tool openai.ChatCompletionMessageToolCallUnion) (string, error) {
 		}
 
 		return string(data), nil
+	case "Write":
+		var writeArgs struct {
+			FilePath string `json:"file_path"`
+			Content  string `json:"content"`
+		}
+
+		if err := json.Unmarshal([]byte(fn.Arguments), &writeArgs); err != nil {
+			return "", err
+		}
+
+		err := os.WriteFile(writeArgs.FilePath, []byte(writeArgs.Content), 0o666)
+		if err != nil {
+			return "", err
+		}
+
+		return writeArgs.Content, nil
 	default:
 		return "", errors.New("invalid tool")
 	}

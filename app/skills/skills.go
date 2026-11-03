@@ -76,7 +76,8 @@ func Describe(skills []Skill) string {
 
 func Resolve(prompt string, skills []Skill) string {
 	if potentialSkill, ok := strings.CutPrefix(prompt, "/"); ok {
-		skillName, params, _ := strings.Cut(potentialSkill, "")
+		skillName, params, _ := strings.Cut(potentialSkill, " ")
+
 		for _, skill := range skills {
 			if skill.Name == skillName {
 				prompt = replaceArguments(skill.Body, params)

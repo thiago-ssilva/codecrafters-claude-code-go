@@ -133,51 +133,62 @@ func execTool(tool openai.ChatCompletionMessageToolCallUnion) (string, error) {
 
 	switch fn.Name {
 	case "Read":
-
-		var readArgs struct {
-			FilePath string `json:"file_path"`
-		}
-
-		if err := json.Unmarshal([]byte(fn.Arguments), &readArgs); err != nil {
-			return "", err
-		}
-
-		data, err := os.ReadFile(readArgs.FilePath)
-		if err != nil {
-			return "", err
-		}
-
-		return string(data), nil
+		return execRead(fn.Arguments)
 	case "Write":
-		var writeArgs struct {
-			FilePath string `json:"file_path"`
-			Content  string `json:"content"`
-		}
-
-		if err := json.Unmarshal([]byte(fn.Arguments), &writeArgs); err != nil {
-			return "", err
-		}
-
-		err := os.WriteFile(writeArgs.FilePath, []byte(writeArgs.Content), 0o644)
-		if err != nil {
-			return "", err
-		}
-
-		return "OK", nil
+		return execWrite(fn.Arguments)
 	case "Bash":
-		var bashArgs struct {
-			Command string `json:"command"`
-		}
-
-		if err := json.Unmarshal([]byte(fn.Arguments), &bashArgs); err != nil {
-			return "", err
-		}
-
-		cmd := exec.Command("sh", "-c", bashArgs.Command)
-		out, err := cmd.Output()
-
-		return string(out), err
+		return execBash(fn.Arguments)
 	default:
 		return "", errors.New("invalid tool")
 	}
+}
+
+func execRead(arguments string) (string, error) {
+	var readArgs struct {
+		FilePath string `json:"file_path"`
+	}
+
+	if err := json.Unmarshal([]byte(arguments), &readArgs); err != nil {
+		return "", err
+	}
+
+	data, err := os.ReadFile(readArgs.FilePath)
+	if err != nil {
+		return "", err
+	}
+
+	return string(data), nil
+}
+
+func execWrite(arguments string) (string, error) {
+	var writeArgs struct {
+		FilePath string `json:"file_path"`
+		Content  string `json:"content"`
+	}
+
+	if err := json.Unmarshal([]byte(arguments), &writeArgs); err != nil {
+		return "", err
+	}
+
+	err := os.WriteFile(writeArgs.FilePath, []byte(writeArgs.Content), 0o644)
+	if err != nil {
+		return "", err
+	}
+
+	return "OK", nil
+}
+
+func execBash(arguments string) (string, error) {
+	var bashArgs struct {
+		Command string `json:"command"`
+	}
+
+	if err := json.Unmarshal([]byte(arguments), &bashArgs); err != nil {
+		return "", err
+	}
+
+	cmd := exec.Command("sh", "-c", bashArgs.Command)
+	out, err := cmd.CombinedOutput()
+
+	return string(out), err
 }

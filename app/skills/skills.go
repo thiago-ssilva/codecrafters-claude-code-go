@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -75,13 +76,29 @@ func Describe(skills []Skill) string {
 
 func Resolve(prompt string, skills []Skill) string {
 	if potentialSkill, ok := strings.CutPrefix(prompt, "/"); ok {
+		skillName, params, _ := strings.Cut(potentialSkill, "")
 		for _, skill := range skills {
-			if skill.Name == potentialSkill {
-				prompt = skill.Body
+			if skill.Name == skillName {
+				prompt = replaceArguments(skill.Body, params)
 				break
 			}
 		}
 	}
 
 	return prompt
+}
+
+func replaceArguments(body string, rawArgs string) string {
+	args := strings.Fields(rawArgs)
+
+	body = strings.ReplaceAll(body, "$ARGUMENTS", rawArgs)
+
+	var placeholder string
+
+	for i, arg := range args {
+		placeholder = "$" + strconv.Itoa(i)
+		body = strings.ReplaceAll(body, placeholder, arg)
+	}
+
+	return body
 }

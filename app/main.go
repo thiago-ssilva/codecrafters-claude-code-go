@@ -64,7 +64,7 @@ func main() {
 		openai.UserMessage(prompt),
 	}
 
-	toolRegistry := tools.NewRegistry(tools.NewRead())
+	toolRegistry := tools.NewRegistry(tools.NewRead(), tools.NewWrite(), tools.NewBash())
 
 	for {
 		resp, err := client.Chat.Completions.New(context.Background(),

@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strings"
 
+	"github.com/codecrafters-io/claude-code-starter-go/app/skills"
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/option"
 )
@@ -38,11 +40,29 @@ func main() {
 
 	client := openai.NewClient(option.WithAPIKey(apiKey), option.WithBaseURL(baseUrl))
 
-	messages := []openai.ChatCompletionMessageParamUnion{
-		openai.SystemMessage(`You have access to the following skills:
+	skills, err := skills.Load(".claude/skills")
+	if err != nil {
+		panic("error loading skills")
+	}
+	var sb strings.Builder
 
-- apple: Deploys the apple service to production.
-- grape: Runs the grape test suite and reports failures.`),
+	sb.WriteString("You have access to the following skills:\n\n")
+
+	for _, skill := range skills {
+		fmt.Fprintf(&sb, "- %s: %s\n", skill.Name, skill.Description)
+	}
+
+	if potentialSkill, ok := strings.CutPrefix(prompt, "/"); ok {
+		for _, skill := range skills {
+			if skill.Name == potentialSkill {
+				prompt = skill.Body
+				break
+			}
+		}
+	}
+
+	messages := []openai.ChatCompletionMessageParamUnion{
+		openai.SystemMessage(sb.String()),
 		openai.UserMessage(prompt),
 	}
 

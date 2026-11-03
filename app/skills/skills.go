@@ -74,19 +74,35 @@ func Describe(skills []Skill) string {
 	return sb.String()
 }
 
-func Resolve(prompt string, skills []Skill) string {
-	if potentialSkill, ok := strings.CutPrefix(prompt, "/"); ok {
-		skillName, params, _ := strings.Cut(potentialSkill, " ")
+func Resolve(prompt string, skills []Skill) []string {
+	var matched []Skill
+	rest := prompt
 
-		for _, skill := range skills {
-			if skill.Name == skillName {
-				prompt = replaceArguments(skill.Body, params)
-				break
-			}
+	for {
+		word, after, _ := strings.Cut(rest, " ")
+
+		name, ok := strings.CutPrefix(word, "/")
+		if !ok {
+			break
 		}
+		skill, found := findSkill(skills, name)
+		if !found {
+			break
+		}
+
+		matched = append(matched, skill)
+		rest = strings.TrimLeft(after, " ")
 	}
 
-	return prompt
+	if len(matched) == 0 {
+		return []string{prompt}
+	}
+
+	messages := make([]string, 0, len(matched))
+	for _, skill := range matched {
+		messages = append(messages, replaceArguments(skill.Body, rest))
+	}
+	return messages
 }
 
 func replaceArguments(body string, rawArgs string) string {
@@ -102,4 +118,13 @@ func replaceArguments(body string, rawArgs string) string {
 	}
 
 	return body
+}
+
+func findSkill(skills []Skill, name string) (Skill, bool) {
+	for _, s := range skills {
+		if s.Name == name {
+			return s, true
+		}
+	}
+	return Skill{}, false
 }

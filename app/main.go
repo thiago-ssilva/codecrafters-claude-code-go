@@ -44,7 +44,10 @@ func main() {
 
 	messages := []openai.ChatCompletionMessageParamUnion{
 		openai.SystemMessage(skills.Describe(loadedSkills)),
-		openai.UserMessage(skills.Resolve(prompt, loadedSkills)),
+	}
+
+	for _, m := range skills.Resolve(prompt, loadedSkills) {
+		messages = append(messages, openai.UserMessage(m))
 	}
 
 	toolRegistry := tools.NewRegistry(tools.NewRead(), tools.NewWrite(), tools.NewBash())

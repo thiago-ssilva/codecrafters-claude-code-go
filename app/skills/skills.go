@@ -73,7 +73,7 @@ func Describe(skills []Skill) string {
 	sb.WriteString("You have access to the following skills:\n\n")
 
 	for _, skill := range skills {
-		fmt.Fprintf(&sb, "- %s: (located at %s)\n%s\n", skill.Name, skill.Path, skill.Description)
+		fmt.Fprintf(&sb, "- %s: (located at %s)\nPaths in the instructions below are relative to that folder.\n%s\n", skill.Name, skill.Path, skill.Description)
 	}
 
 	return sb.String()

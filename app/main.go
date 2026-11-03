@@ -143,12 +143,12 @@ func execTool(tool openai.ChatCompletionMessageToolCallUnion) (string, error) {
 			return "", err
 		}
 
-		err := os.WriteFile(writeArgs.FilePath, []byte(writeArgs.Content), 0o666)
+		err := os.WriteFile(writeArgs.FilePath, []byte(writeArgs.Content), 0o644)
 		if err != nil {
 			return "", err
 		}
 
-		return writeArgs.Content, nil
+		return "OK", nil
 	default:
 		return "", errors.New("invalid tool")
 	}

@@ -27,17 +27,18 @@ func New(client *openai.Client, skills *skills.Catalog, tools *tools.Registry, m
 }
 
 func (a *Agent) Run(ctx context.Context, prompt string) (string, error) {
-	messages := []openai.ChatCompletionMessageParamUnion{
-		openai.SystemMessage(a.skills.Describe()),
-	}
+	var messages []openai.ChatCompletionMessageParamUnion
 
-	prompts, err := a.skills.Resolve(prompt)
-	if err != nil {
-		return "", err
-	}
+	if a.skills != nil {
+		messages = append(messages, openai.SystemMessage(a.skills.Describe()))
+		prompts, err := a.skills.Resolve(prompt)
+		if err != nil {
+			return "", err
+		}
 
-	for _, m := range prompts {
-		messages = append(messages, openai.UserMessage(m))
+		for _, m := range prompts {
+			messages = append(messages, openai.UserMessage(m))
+		}
 	}
 
 	for {

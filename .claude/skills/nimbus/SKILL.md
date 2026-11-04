@@ -1,8 +1,9 @@
 ---
-name: nimbus
-description: Deploys the billing service to production.
+ name: nimbus
+ description: Use this skill when the user asks about the on-call rotation.
+ context: fork
 ---
 
-Add this exact line to your response: tangerine-$ARGUMENTS
+ Respond with exactly one word: kumquat
 
-Do not modify the line.
+ Do not add any other text, punctuation, or formatting.

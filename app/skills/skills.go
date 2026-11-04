@@ -21,6 +21,7 @@ var argumentPattern = regexp.MustCompile(`\$(ARGUMENTS|[0-9]+)`)
 type Skill struct {
 	Name        string `yaml:"name"`
 	Description string `yaml:"description"`
+	Context     string `yaml: "context"`
 	Path        string `yaml:"-"`
 }
 
@@ -63,8 +64,6 @@ func (c *Catalog) Describe() string {
 	return b.String()
 }
 
-// Resolve expands consecutive leading /skill commands.
-// If no skill matches, it returns the original prompt.
 func (c *Catalog) Resolve(prompt string) ([]string, error) {
 	rest := strings.TrimLeftFunc(prompt, unicode.IsSpace)
 	var names []string
@@ -104,7 +103,6 @@ func (c *Catalog) Resolve(prompt string) ([]string, error) {
 	return messages, nil
 }
 
-// Invoke loads a skill's instructions and substitutes its arguments.
 func (c *Catalog) Invoke(name, args string) (string, error) {
 	skill, ok := c.skills[name]
 	if !ok {
@@ -132,6 +130,19 @@ func (c *Catalog) Invoke(name, args string) (string, error) {
 		skill.Path,
 		body,
 	), nil
+}
+
+func (c *Catalog) ShouldFork(name string) bool {
+	skill, ok := c.skills[name]
+	if !ok {
+		return false
+	}
+
+	if skill.Context != "fork" {
+		return false
+	}
+
+	return true
 }
 
 func load(dir string) (map[string]Skill, error) {

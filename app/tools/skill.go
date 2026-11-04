@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"context"
 	"encoding/json"
 
 	"github.com/codecrafters-io/claude-code-starter-go/app/skills"
@@ -11,12 +12,15 @@ type skillArgs struct {
 	Args string `json:"args"`
 }
 
+type ForkFn func(ctx context.Context, prompt string) (string, error)
+
 type Skill struct {
 	catalog *skills.Catalog
+	fork    ForkFn
 }
 
-func NewSkill(catalog *skills.Catalog) *Skill {
-	return &Skill{catalog: catalog}
+func NewSkill(catalog *skills.Catalog, fork ForkFn) *Skill {
+	return &Skill{catalog: catalog, fork: fork}
 }
 
 func (Skill) Definition() Definition {
@@ -47,5 +51,14 @@ func (s Skill) Call(rawArgs string) (string, error) {
 		return "", err
 	}
 
-	return s.catalog.Invoke(args.Name, args.Args)
+	content, err := s.catalog.Invoke(args.Name, args.Args)
+	if err != nil {
+		return "", err
+	}
+
+	if !s.catalog.ShouldFork(args.Name) {
+		return content, nil
+	}
+
+	return s.fork(context.Background(), content)
 }

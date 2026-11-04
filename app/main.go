@@ -4,8 +4,10 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"log"
 	"os"
 
+	"github.com/codecrafters-io/claude-code-starter-go/app/agent"
 	"github.com/codecrafters-io/claude-code-starter-go/app/skills"
 	"github.com/codecrafters-io/claude-code-starter-go/app/tools"
 	"github.com/openai/openai-go/v3"
@@ -37,71 +39,31 @@ func main() {
 
 	client := openai.NewClient(option.WithAPIKey(apiKey), option.WithBaseURL(baseUrl))
 
-	skillsCatalog, err := skills.NewCatalog(".claude/skills")
+	skills, err := skills.NewCatalog(".claude/skills")
 	if err != nil {
-		panic("error loading skills")
+		log.Fatal(err)
 	}
 
-	messages := []openai.ChatCompletionMessageParamUnion{
-		openai.SystemMessage(skillsCatalog.Describe()),
+	fork := func(ctx context.Context, prompt string) (string, error) {
+		subTools := tools.NewRegistry(tools.NewRead())
+		subagent := agent.New(
+			&client,
+			nil,
+			subTools,
+			model,
+		)
+
+		return subagent.Run(ctx, prompt)
 	}
 
-	prompts, err := skillsCatalog.Resolve(prompt)
+	tools := tools.NewRegistry(tools.NewRead(), tools.NewWrite(), tools.NewBash(), tools.NewSkill(skills, fork))
+
+	agent := agent.New(&client, skills, tools, model)
+
+	resp, err := agent.Run(context.Background(), prompt)
 	if err != nil {
 		panic(err)
 	}
 
-	for _, m := range prompts {
-		messages = append(messages, openai.UserMessage(m))
-	}
-
-	toolRegistry := tools.NewRegistry(tools.NewRead(), tools.NewWrite(), tools.NewBash(), tools.NewSkill(skillsCatalog))
-
-	for {
-		resp, err := client.Chat.Completions.New(context.Background(),
-			openai.ChatCompletionNewParams{
-				Model:    model,
-				Messages: messages,
-				Tools:    toOpenAITools(toolRegistry.Definitions()),
-			},
-		)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "error: %v\n", err)
-			os.Exit(1)
-		}
-		if len(resp.Choices) == 0 {
-			panic("No choices in response")
-		}
-
-		message := resp.Choices[0].Message
-
-		messages = append(messages, message.ToParam())
-
-		if len(message.ToolCalls) == 0 {
-			fmt.Print(message.Content)
-			break
-		}
-
-		for _, tool := range message.ToolCalls {
-			resp, err := toolRegistry.Call(tool.Function.Name, tool.Function.Arguments)
-			if err != nil {
-				resp = fmt.Sprintf("%s\nTool error: %v", resp, err)
-			}
-
-			messages = append(messages, openai.ToolMessage(resp, tool.ID))
-		}
-	}
-}
-
-func toOpenAITools(definitions []tools.Definition) []openai.ChatCompletionToolUnionParam {
-	out := make([]openai.ChatCompletionToolUnionParam, len(definitions))
-
-	for i, d := range definitions {
-		out[i] = openai.ChatCompletionFunctionTool(openai.FunctionDefinitionParam{
-			Name:        d.Name,
-			Description: openai.String(d.Description),
-			Parameters:  d.Parameters,
-		})
-	}
-	return out
+	fmt.Print(resp)
 }

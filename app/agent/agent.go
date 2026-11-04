@@ -39,6 +39,8 @@ func (a *Agent) Run(ctx context.Context, prompt string) (string, error) {
 		for _, m := range prompts {
 			messages = append(messages, openai.UserMessage(m))
 		}
+	} else {
+		messages = append(messages, openai.UserMessage(prompt))
 	}
 
 	for {

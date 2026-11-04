@@ -1,137 +1,221 @@
 package skills
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"gopkg.in/yaml.v3"
 )
 
+const skillFilename = "SKILL.md"
+
+var argumentPattern = regexp.MustCompile(`\$(ARGUMENTS|[0-9]+)`)
+
 type Skill struct {
 	Name        string `yaml:"name"`
 	Description string `yaml:"description"`
-	Body        string `yaml:"-"`
 	Path        string `yaml:"-"`
 }
 
-func Load(dir string) ([]Skill, error) {
-	entries, err := os.ReadDir(dir)
+type Catalog struct {
+	skills map[string]Skill
+}
+
+func NewCatalog(dir string) (*Catalog, error) {
+	skills, err := load(dir)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return []Skill{}, nil
-		}
-		return nil, err
+		return nil, fmt.Errorf("load skill catalog: %w", err)
 	}
 
-	var skills []Skill
+	return &Catalog{skills: skills}, nil
+}
+
+func (c *Catalog) Describe() string {
+	if len(c.skills) == 0 {
+		return ""
+	}
+
+	names := make([]string, 0, len(c.skills))
+	for name := range c.skills {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+
+	var b strings.Builder
+	b.WriteString("You have access to the following skills:\n\n")
+
+	for _, name := range names {
+		skill := c.skills[name]
+		fmt.Fprintf(&b, "- %s: %s\n", skill.Name, skill.Description)
+	}
+
+	b.WriteString("\nIf a skill matches the user's request, ")
+	b.WriteString("call the Skill tool with its name and ")
+	b.WriteString("follow the instructions it returns.\n")
+
+	return b.String()
+}
+
+// Resolve expands consecutive leading /skill commands.
+// If no skill matches, it returns the original prompt.
+func (c *Catalog) Resolve(prompt string) ([]string, error) {
+	rest := strings.TrimLeftFunc(prompt, unicode.IsSpace)
+	var names []string
+
+	for len(rest) > 0 {
+		end := strings.IndexFunc(rest, unicode.IsSpace)
+		if end == -1 {
+			end = len(rest)
+		}
+
+		name, ok := strings.CutPrefix(rest[:end], "/")
+		if !ok {
+			break
+		}
+
+		if _, exists := c.skills[name]; !exists {
+			break
+		}
+
+		names = append(names, name)
+		rest = strings.TrimLeftFunc(rest[end:], unicode.IsSpace)
+	}
+
+	if len(names) == 0 {
+		return []string{prompt}, nil
+	}
+
+	messages := make([]string, 0, len(names))
+	for _, name := range names {
+		message, err := c.Invoke(name, rest)
+		if err != nil {
+			return nil, err
+		}
+		messages = append(messages, message)
+	}
+
+	return messages, nil
+}
+
+// Invoke loads a skill's instructions and substitutes its arguments.
+func (c *Catalog) Invoke(name, args string) (string, error) {
+	skill, ok := c.skills[name]
+	if !ok {
+		return "", fmt.Errorf("skill %q not found", name)
+	}
+
+	path := filepath.Join(skill.Path, skillFilename)
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("read skill %q: %w", name, err)
+	}
+
+	_, body, err := parseSkill(data)
+	if err != nil {
+		return "", fmt.Errorf("parse skill %q: %w", name, err)
+	}
+
+	body = replaceArguments(body, args)
+
+	return fmt.Sprintf(
+		"Skill: %s (located at %s)\n"+
+			"Paths in the instructions below are relative to that folder.\n\n%s",
+		skill.Name,
+		skill.Path,
+		body,
+	), nil
+}
+
+func load(dir string) (map[string]Skill, error) {
+	skills := make(map[string]Skill)
+
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return skills, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read directory %q: %w", dir, err)
+	}
 
 	for _, entry := range entries {
 		if !entry.IsDir() {
 			continue
 		}
 
-		skill := Skill{}
-
 		path := filepath.Join(dir, entry.Name())
+		file := filepath.Join(path, skillFilename)
 
-		data, err := os.ReadFile(filepath.Join(path, "SKILL.md"))
+		data, err := os.ReadFile(file)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("read %q: %w", file, err)
 		}
 
-		content, ok := strings.CutPrefix(string(data), "---")
-
-		if !ok {
-			return nil, fmt.Errorf("Invalid file, '%s'", entry.Name())
+		skill, _, err := parseSkill(data)
+		if err != nil {
+			return nil, fmt.Errorf("parse %q: %w", file, err)
 		}
 
-		frontMatter, body, ok := strings.Cut(content, "---")
-
-		if !ok {
-			return nil, fmt.Errorf("Invalid file, '%s'", entry.Name())
+		if skill.Name == "" {
+			return nil, fmt.Errorf("%s: missing skill name", file)
 		}
 
-		if err := yaml.Unmarshal([]byte(frontMatter), &skill); err != nil {
-			return nil, err
+		if _, exists := skills[skill.Name]; exists {
+			return nil, fmt.Errorf("duplicate skill name %q", skill.Name)
 		}
 
-		skill.Body = strings.TrimSpace(body)
 		skill.Path = path
-
-		skills = append(skills, skill)
+		skills[skill.Name] = skill
 	}
 
 	return skills, nil
 }
 
-func Describe(skills []Skill) string {
-	var sb strings.Builder
+func parseSkill(data []byte) (Skill, string, error) {
+	var skill Skill
 
-	sb.WriteString("You have access to the following skills:\n\n")
+	content := strings.ReplaceAll(string(data), "\r\n", "\n")
 
-	for _, skill := range skills {
-		fmt.Fprintf(&sb, "- %s: %s\n", skill.Name, skill.Description)
+	content, ok := strings.CutPrefix(content, "---\n")
+	if !ok {
+		return skill, "", errors.New("missing opening frontmatter delimiter")
 	}
 
-	return sb.String()
+	frontmatter, body, ok := strings.Cut(content, "\n---\n")
+	if !ok {
+		return skill, "", errors.New("missing closing frontmatter delimiter")
+	}
+
+	if err := yaml.Unmarshal([]byte(frontmatter), &skill); err != nil {
+		return skill, "", fmt.Errorf("decode frontmatter: %w", err)
+	}
+
+	return skill, strings.TrimSpace(body), nil
 }
 
-func Resolve(prompt string, skills []Skill) []string {
-	var matched []Skill
-	rest := prompt
-
-	for {
-		word, after, _ := strings.Cut(rest, " ")
-
-		name, ok := strings.CutPrefix(word, "/")
-		if !ok {
-			break
-		}
-		skill, found := findSkill(skills, name)
-		if !found {
-			break
-		}
-
-		matched = append(matched, skill)
-		rest = strings.TrimLeft(after, " ")
-	}
-
-	if len(matched) == 0 {
-		return []string{prompt}
-	}
-
-	messages := make([]string, 0, len(matched))
-	for _, skill := range matched {
-		body := replaceArguments(skill.Body, rest)
-		info := fmt.Sprintf("Skill: %s (located at %s)\nPaths in the instructions below are relative to that folder.\n\n", skill.Name, skill.Path)
-		messages = append(messages, info+body)
-	}
-	return messages
-}
-
-func replaceArguments(body string, rawArgs string) string {
+func replaceArguments(body, rawArgs string) string {
 	args := strings.Fields(rawArgs)
 
-	body = strings.ReplaceAll(body, "$ARGUMENTS", rawArgs)
-
-	var placeholder string
-
-	for i, arg := range args {
-		placeholder = "$" + strconv.Itoa(i)
-		body = strings.ReplaceAll(body, placeholder, arg)
-	}
-
-	return body
-}
-
-func findSkill(skills []Skill, name string) (Skill, bool) {
-	for _, s := range skills {
-		if s.Name == name {
-			return s, true
+	return argumentPattern.ReplaceAllStringFunc(body, func(match string) string {
+		if match == "$ARGUMENTS" {
+			return rawArgs
 		}
-	}
-	return Skill{}, false
+
+		index, err := strconv.Atoi(match[1:])
+		if err != nil || index >= len(args) {
+			return match
+		}
+
+		return args[index]
+	})
 }

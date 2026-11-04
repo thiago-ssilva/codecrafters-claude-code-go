@@ -37,20 +37,25 @@ func main() {
 
 	client := openai.NewClient(option.WithAPIKey(apiKey), option.WithBaseURL(baseUrl))
 
-	loadedSkills, err := skills.Load(".claude/skills")
+	skillsCatalog, err := skills.NewCatalog(".claude/skills")
 	if err != nil {
 		panic("error loading skills")
 	}
 
 	messages := []openai.ChatCompletionMessageParamUnion{
-		openai.SystemMessage(skills.Describe(loadedSkills)),
+		openai.SystemMessage(skillsCatalog.Describe()),
 	}
 
-	for _, m := range skills.Resolve(prompt, loadedSkills) {
+	prompts, err := skillsCatalog.Resolve(prompt)
+	if err != nil {
+		panic(err)
+	}
+
+	for _, m := range prompts {
 		messages = append(messages, openai.UserMessage(m))
 	}
 
-	toolRegistry := tools.NewRegistry(tools.NewRead(), tools.NewWrite(), tools.NewBash())
+	toolRegistry := tools.NewRegistry(tools.NewRead(), tools.NewWrite(), tools.NewBash(), tools.NewSkill(skillsCatalog))
 
 	for {
 		resp, err := client.Chat.Completions.New(context.Background(),

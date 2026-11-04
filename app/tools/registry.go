@@ -1,6 +1,9 @@
 package tools
 
-import "fmt"
+import (
+	"context"
+	"fmt"
+)
 
 type Registry struct {
 	tools []Tool
@@ -12,13 +15,13 @@ func NewRegistry(tools ...Tool) *Registry {
 	}
 }
 
-func (r *Registry) Call(name string, args string) (string, error) {
+func (r *Registry) Call(ctx context.Context, name string, args string) (string, error) {
 	t, err := r.find(name)
 	if err != nil {
 		return "", err
 	}
 
-	return t.Call(args)
+	return t.Call(ctx, args)
 }
 
 func (r *Registry) Definitions() []Definition {

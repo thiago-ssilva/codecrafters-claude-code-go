@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 )
@@ -37,7 +38,7 @@ func (Write) Definition() Definition {
 	}
 }
 
-func (Write) Call(rawArgs string) (string, error) {
+func (Write) Call(ctx context.Context, rawArgs string) (string, error) {
 	var args writeArgs
 
 	if err := json.Unmarshal([]byte(rawArgs), &args); err != nil {

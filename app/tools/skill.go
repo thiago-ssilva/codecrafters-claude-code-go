@@ -45,7 +45,7 @@ func (Skill) Definition() Definition {
 	}
 }
 
-func (s Skill) Call(rawArgs string) (string, error) {
+func (s Skill) Call(ctx context.Context, rawArgs string) (string, error) {
 	var args skillArgs
 	if err := json.Unmarshal([]byte(rawArgs), &args); err != nil {
 		return "", err
@@ -60,5 +60,5 @@ func (s Skill) Call(rawArgs string) (string, error) {
 		return content, nil
 	}
 
-	return s.fork(context.Background(), content)
+	return s.fork(ctx, content)
 }

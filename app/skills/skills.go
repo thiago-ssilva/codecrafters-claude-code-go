@@ -21,7 +21,7 @@ var argumentPattern = regexp.MustCompile(`\$(ARGUMENTS|[0-9]+)`)
 type Skill struct {
 	Name        string `yaml:"name"`
 	Description string `yaml:"description"`
-	Context     string `yaml: "context"`
+	Context     string `yaml:"context"`
 	Path        string `yaml:"-"`
 }
 
@@ -134,15 +134,7 @@ func (c *Catalog) Invoke(name, args string) (string, error) {
 
 func (c *Catalog) ShouldFork(name string) bool {
 	skill, ok := c.skills[name]
-	if !ok {
-		return false
-	}
-
-	if skill.Context != "fork" {
-		return false
-	}
-
-	return true
+	return ok && skill.Context == "fork"
 }
 
 func load(dir string) (map[string]Skill, error) {

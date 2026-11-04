@@ -39,28 +39,27 @@ func main() {
 
 	client := openai.NewClient(option.WithAPIKey(apiKey), option.WithBaseURL(baseUrl))
 
-	skills, err := skills.NewCatalog(".claude/skills")
+	catalog, err := skills.NewCatalog(".claude/skills")
 	if err != nil {
 		log.Fatal(err)
 	}
 
 	fork := func(ctx context.Context, prompt string) (string, error) {
 		subTools := tools.NewRegistry(tools.NewRead())
-		subagent := agent.New(
-			&client,
-			nil,
-			subTools,
-			model,
-		)
+		subagent := agent.New(agent.Config{
+			Client: &client,
+			Tools:  subTools,
+			Model:  model,
+		})
 
 		return subagent.Run(ctx, prompt)
 	}
 
-	tools := tools.NewRegistry(tools.NewRead(), tools.NewWrite(), tools.NewBash(), tools.NewSkill(skills, fork))
+	registry := tools.NewRegistry(tools.NewRead(), tools.NewWrite(), tools.NewBash(), tools.NewSkill(catalog, fork))
 
-	agent := agent.New(&client, skills, tools, model)
+	runner := agent.New(agent.Config{Client: &client, Skills: catalog, Tools: registry, Model: model})
 
-	resp, err := agent.Run(context.Background(), prompt)
+	resp, err := runner.Run(context.Background(), prompt)
 	if err != nil {
 		panic(err)
 	}

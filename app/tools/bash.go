@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"context"
 	"encoding/json"
 	"os/exec"
 )
@@ -31,14 +32,14 @@ func (Bash) Definition() Definition {
 	}
 }
 
-func (Bash) Call(rawArgs string) (string, error) {
+func (Bash) Call(ctx context.Context, rawArgs string) (string, error) {
 	var args bashArgs
 
 	if err := json.Unmarshal([]byte(rawArgs), &args); err != nil {
 		return "", err
 	}
 
-	cmd := exec.Command("sh", "-c", args.Command)
+	cmd := exec.CommandContext(ctx, "sh", "-c", args.Command)
 	out, err := cmd.CombinedOutput()
 
 	return string(out), err

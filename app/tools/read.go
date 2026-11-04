@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 )
@@ -32,7 +33,7 @@ func (Read) Definition() Definition {
 	}
 }
 
-func (Read) Call(rawArgs string) (string, error) {
+func (Read) Call(ctx context.Context, rawArgs string) (string, error) {
 	var args readArgs
 	if err := json.Unmarshal([]byte(rawArgs), &args); err != nil {
 		return "", err

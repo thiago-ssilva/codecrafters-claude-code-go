@@ -1,5 +1,7 @@
 package tools
 
+import "context"
+
 type Definition struct {
 	Name        string
 	Description string
@@ -8,5 +10,5 @@ type Definition struct {
 
 type Tool interface {
 	Definition() Definition
-	Call(args string) (string, error)
+	Call(ctx context.Context, args string) (string, error)
 }

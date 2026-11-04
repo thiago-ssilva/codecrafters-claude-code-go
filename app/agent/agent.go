@@ -17,65 +17,72 @@ type Agent struct {
 	model  string
 }
 
-func New(client *openai.Client, skills *skills.Catalog, tools *tools.Registry, model string) *Agent {
-	return &Agent{
-		client: client,
-		skills: skills,
-		tools:  tools,
-		model:  model,
-	}
+// Config contains the dependencies and model used by an agent.
+type Config struct {
+	Client *openai.Client
+	// Skills is optional. Nil disables skill preparation.
+	Skills *skills.Catalog
+	Tools  *tools.Registry
+	Model  string
+}
+
+func New(cfg Config) *Agent {
+	return &Agent{client: cfg.Client, skills: cfg.Skills, tools: cfg.Tools, model: cfg.Model}
 }
 
 func (a *Agent) Run(ctx context.Context, prompt string) (string, error) {
-	var messages []openai.ChatCompletionMessageParamUnion
-
-	if a.skills != nil {
-		messages = append(messages, openai.SystemMessage(a.skills.Describe()))
-		prompts, err := a.skills.Resolve(prompt)
-		if err != nil {
-			return "", err
-		}
-
-		for _, m := range prompts {
-			messages = append(messages, openai.UserMessage(m))
-		}
-	} else {
-		messages = append(messages, openai.UserMessage(prompt))
+	messages, err := a.initialMessages(prompt)
+	if err != nil {
+		return "", err
 	}
 
 	for {
-		resp, err := a.client.Chat.Completions.New(ctx,
-			openai.ChatCompletionNewParams{
-				Model:    a.model,
-				Messages: messages,
-				Tools:    toOpenAITools(a.tools.Definitions()),
-			},
-		)
+		completion, err := a.client.Chat.Completions.New(ctx, openai.ChatCompletionNewParams{
+			Model:    a.model,
+			Messages: messages,
+			Tools:    toOpenAITools(a.tools.Definitions()),
+		})
 		if err != nil {
 			return "", err
 		}
-
-		if len(resp.Choices) == 0 {
-			return "", errors.New("Invalid response format")
+		if len(completion.Choices) == 0 {
+			return "", errors.New("model returned no choices")
 		}
 
-		message := resp.Choices[0].Message
-
+		message := completion.Choices[0].Message
 		messages = append(messages, message.ToParam())
-
 		if len(message.ToolCalls) == 0 {
 			return message.Content, nil
 		}
-
-		for _, tool := range message.ToolCalls {
-			resp, err := a.tools.Call(tool.Function.Name, tool.Function.Arguments)
-			if err != nil {
-				resp = fmt.Sprintf("%s\nTool error: %v", resp, err)
-			}
-
-			messages = append(messages, openai.ToolMessage(resp, tool.ID))
-		}
+		messages = append(messages, a.executeTools(ctx, message.ToolCalls)...)
 	}
+}
+
+func (a *Agent) initialMessages(prompt string) ([]openai.ChatCompletionMessageParamUnion, error) {
+	if a.skills == nil {
+		return []openai.ChatCompletionMessageParamUnion{openai.UserMessage(prompt)}, nil
+	}
+	prompts, err := a.skills.Resolve(prompt)
+	if err != nil {
+		return nil, err
+	}
+	messages := []openai.ChatCompletionMessageParamUnion{openai.SystemMessage(a.skills.Describe())}
+	for _, prompt := range prompts {
+		messages = append(messages, openai.UserMessage(prompt))
+	}
+	return messages, nil
+}
+
+func (a *Agent) executeTools(ctx context.Context, calls []openai.ChatCompletionMessageToolCallUnion) []openai.ChatCompletionMessageParamUnion {
+	messages := make([]openai.ChatCompletionMessageParamUnion, 0, len(calls))
+	for _, call := range calls {
+		result, err := a.tools.Call(ctx, call.Function.Name, call.Function.Arguments)
+		if err != nil {
+			result = fmt.Sprintf("%s\nTool error: %v", result, err)
+		}
+		messages = append(messages, openai.ToolMessage(result, call.ID))
+	}
+	return messages
 }
 
 func toOpenAITools(definitions []tools.Definition) []openai.ChatCompletionToolUnionParam {

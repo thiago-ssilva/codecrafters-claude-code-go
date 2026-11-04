@@ -17,10 +17,8 @@ type Agent struct {
 	model  string
 }
 
-// Config contains the dependencies and model used by an agent.
 type Config struct {
 	Client *openai.Client
-	// Skills is optional. Nil disables skill preparation.
 	Skills *skills.Catalog
 	Tools  *tools.Registry
 	Model  string
@@ -58,11 +56,11 @@ func (a *Agent) Run(ctx context.Context, prompt string) (string, error) {
 	}
 }
 
-func (a *Agent) initialMessages(prompt string) ([]openai.ChatCompletionMessageParamUnion, error) {
+func (a *Agent) initialMessages(firstPrompt string) ([]openai.ChatCompletionMessageParamUnion, error) {
 	if a.skills == nil {
-		return []openai.ChatCompletionMessageParamUnion{openai.UserMessage(prompt)}, nil
+		return []openai.ChatCompletionMessageParamUnion{openai.UserMessage(firstPrompt)}, nil
 	}
-	prompts, err := a.skills.Resolve(prompt)
+	prompts, err := a.skills.Resolve(firstPrompt)
 	if err != nil {
 		return nil, err
 	}

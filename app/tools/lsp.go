@@ -210,6 +210,8 @@ func (l lspTool) reqFindReferences(args *lspArgs, uri string) (string, error) {
 		bucket := fileReferences[relPath]
 
 		bucket = append(bucket, fmt.Sprintf("%d:%d", location.Range.Start.Line+1, location.Range.Start.Character+1))
+
+		fileReferences[relPath] = bucket
 	}
 
 	var result strings.Builder
@@ -223,6 +225,8 @@ func (l lspTool) reqFindReferences(args *lspArgs, uri string) (string, error) {
 			fmt.Fprintf(&result, " Line %s\n", ref)
 		}
 	}
+
+	fmt.Fprint(os.Stderr, "debug:", result.String())
 
 	return result.String(), nil
 }

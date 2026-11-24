@@ -35,7 +35,7 @@ func (lspTool) Definition() Definition {
 				},
 				"line": map[string]any{
 					"type":        "integer",
-					"minimum":     "1",
+					"minimum":     1,
 					"description": "1-based line number of the symbol.",
 				},
 				"character": map[string]any{

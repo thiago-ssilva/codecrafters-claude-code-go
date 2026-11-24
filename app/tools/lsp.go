@@ -91,7 +91,6 @@ func (l lspTool) Call(ctx context.Context, rawArgs string) (string, error) {
 	}).String()
 
 	languageID, ok := l.client.ExtensionToLanguage[filepath.Ext(absolutePath)]
-
 	if !ok {
 		return "", fmt.Errorf("no LSP language configured for %q", filepath.Ext(absolutePath))
 	}
@@ -103,7 +102,7 @@ func (l lspTool) Call(ctx context.Context, rawArgs string) (string, error) {
 				"uri":        uri,
 				"languageId": languageID,
 				"version":    1,
-				"text":       content,
+				"text":       string(content),
 			},
 		},
 	})

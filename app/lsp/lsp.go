@@ -44,6 +44,7 @@ type referenceParams struct {
 	textDocumentPositionParams
 	Context referenceContext `json:"context"`
 }
+
 type Location struct {
 	URI   string `json:"uri"`
 	Range Range  `json:"range"`
@@ -66,6 +67,7 @@ func LSPClientFromEnvironment() (*LSPClient, error) {
 	if _, configured := os.LookupEnv("CODECRAFTERS_LSP_URL"); !configured {
 		return nil, nil
 	}
+
 	return NewLSPClient()
 }
 
@@ -107,20 +109,20 @@ func (l *LSPClient) Call(action string, payload any) (json.RawMessage, error) {
 
 func (l *LSPClient) OpenDocument(path string) error {
 	languageID, ok := l.ExtensionToLanguage[filepath.Ext(path)]
-
 	if !ok {
 		return fmt.Errorf("no LSP language configured for %q", filepath.Ext(path))
 	}
 
 	uri, err := fileURI(path)
 	if err != nil {
-		return fmt.Errorf("failed to get URI: %w", err)
+		return err
 	}
 
 	content, err := os.ReadFile(path)
 	if err != nil {
-		return fmt.Errorf("failed to read file content: %w", err)
+		return fmt.Errorf("read document content: %w", err)
 	}
+
 	_, err = l.Call("notify", map[string]any{
 		"method": "textDocument/didOpen",
 		"params": map[string]any{
@@ -132,14 +134,17 @@ func (l *LSPClient) OpenDocument(path string) error {
 			},
 		},
 	})
+	if err != nil {
+		return fmt.Errorf("send didOpen notification: %w", err)
+	}
 
-	return err
+	return nil
 }
 
 func (l *LSPClient) GoToDefinition(path string, position Position) (Location, error) {
 	uri, err := fileURI(path)
 	if err != nil {
-		return Location{}, fmt.Errorf("failed to get URI: %w", err)
+		return Location{}, err
 	}
 
 	rawJSON, err := l.Call("request", map[string]any{
@@ -152,13 +157,13 @@ func (l *LSPClient) GoToDefinition(path string, position Position) (Location, er
 		},
 	})
 	if err != nil {
-		return Location{}, fmt.Errorf("failed to request LSP definition: %w", err)
+		return Location{}, fmt.Errorf("request definition: %w", err)
 	}
 
 	var location Location
 
 	if err := json.Unmarshal([]byte(rawJSON), &location); err != nil {
-		return Location{}, fmt.Errorf("failed to parse returned location: %w", err)
+		return Location{}, fmt.Errorf("decode definition response: %w", err)
 	}
 
 	return location, nil
@@ -167,8 +172,9 @@ func (l *LSPClient) GoToDefinition(path string, position Position) (Location, er
 func (l *LSPClient) FindReferences(path string, position Position) ([]Location, error) {
 	uri, err := fileURI(path)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get URI: %w", err)
+		return nil, err
 	}
+
 	rawJSON, err := l.Call("request", map[string]any{
 		"method": "textDocument/references",
 		"params": referenceParams{
@@ -182,12 +188,13 @@ func (l *LSPClient) FindReferences(path string, position Position) ([]Location, 
 		},
 	})
 	if err != nil {
-		return nil, fmt.Errorf("failed to request LSP references: %w", err)
+		return nil, fmt.Errorf("request references: %w", err)
 	}
+
 	var locations []Location
 
 	if err := json.Unmarshal([]byte(rawJSON), &locations); err != nil {
-		return nil, fmt.Errorf("failed to parse LSP response: %w", err)
+		return nil, fmt.Errorf("decode references response: %w", err)
 	}
 
 	return locations, nil
@@ -196,7 +203,7 @@ func (l *LSPClient) FindReferences(path string, position Position) ([]Location, 
 func fileURI(path string) (string, error) {
 	absolutePath, err := filepath.Abs(path)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("resolve absolute path %q for file URI: %w", path, err)
 	}
 
 	return (&url.URL{

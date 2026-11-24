@@ -69,11 +69,11 @@ func (l lspTool) Call(ctx context.Context, rawArgs string) (string, error) {
 	var args lspArgs
 
 	if err := json.Unmarshal([]byte(rawArgs), &args); err != nil {
-		return "", err
+		return "", fmt.Errorf("decode LSP arguments: %w", err)
 	}
 
 	if err := l.client.OpenDocument(args.FilePath); err != nil {
-		return "", fmt.Errorf("failed to open LSP document: %w", err)
+		return "", fmt.Errorf("open LSP document %q: %w", args.FilePath, err)
 	}
 
 	switch args.Operation {
@@ -82,19 +82,28 @@ func (l lspTool) Call(ctx context.Context, rawArgs string) (string, error) {
 	case "findReferences":
 		return l.findReferences(args)
 	default:
-		return "", fmt.Errorf("unsuported LSP operation call: %v", args.Operation)
+		return "", fmt.Errorf("unsupported LSP operation %q", args.Operation)
 	}
 }
 
 func (l lspTool) goToDefinition(args lspArgs) (string, error) {
-	location, err := l.client.GoToDefinition(args.FilePath, args.toLSPPosition())
+	location, err := l.client.GoToDefinition(
+		args.FilePath,
+		args.toLSPPosition(),
+	)
 	if err != nil {
-		return "", fmt.Errorf("failed to request LSP definition: %w", err)
+		return "", fmt.Errorf(
+			"go to definition at %s:%d:%d: %w",
+			args.FilePath,
+			args.Line,
+			args.Character,
+			err,
+		)
 	}
 
 	path, err := displayPath(location)
 	if err != nil {
-		return "", fmt.Errorf("failed to get relative location from %v: %w", location.URI, err)
+		return "", fmt.Errorf("format definition location: %w", err)
 	}
 
 	return fmt.Sprintf(
@@ -106,9 +115,18 @@ func (l lspTool) goToDefinition(args lspArgs) (string, error) {
 }
 
 func (l lspTool) findReferences(args lspArgs) (string, error) {
-	locations, err := l.client.FindReferences(args.FilePath, args.toLSPPosition())
+	locations, err := l.client.FindReferences(
+		args.FilePath,
+		args.toLSPPosition(),
+	)
 	if err != nil {
-		return "", fmt.Errorf("failed to request LSP references: %w", err)
+		return "", fmt.Errorf(
+			"find references at %s:%d:%d: %w",
+			args.FilePath,
+			args.Line,
+			args.Character,
+			err,
+		)
 	}
 
 	if len(locations) == 0 {
@@ -120,7 +138,7 @@ func (l lspTool) findReferences(args lspArgs) (string, error) {
 	for _, location := range locations {
 		path, err := displayPath(location)
 		if err != nil {
-			return "", fmt.Errorf("failed to get relative location from %v: %w", location.URI, err)
+			return "", fmt.Errorf("format reference location: %w", err)
 		}
 
 		fileReferences[path] = append(
@@ -131,7 +149,12 @@ func (l lspTool) findReferences(args lspArgs) (string, error) {
 
 	var result strings.Builder
 
-	fmt.Fprintf(&result, "Found %d references across %d files:\n", len(locations), len(fileReferences))
+	fmt.Fprintf(
+		&result,
+		"Found %d references across %d files:\n",
+		len(locations),
+		len(fileReferences),
+	)
 
 	for file, positions := range fileReferences {
 		fmt.Fprintf(&result, "\n%s:\n", file)

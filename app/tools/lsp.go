@@ -45,7 +45,7 @@ func (lspTool) Definition() Definition {
 			"properties": map[string]any{
 				"operation": map[string]any{
 					"type":        "string",
-					"enum":        []string{"goToDefinition"},
+					"enum":        []string{"goToDefinition", "findReferences"},
 					"description": "The LSP operation to perform.",
 				},
 				"filePath": map[string]any{
@@ -110,6 +110,17 @@ func (l lspTool) Call(ctx context.Context, rawArgs string) (string, error) {
 		return "", fmt.Errorf("failed to open LSP document: %w", err)
 	}
 
+	switch args.Operation {
+	case "goToDefinition":
+		return l.reqGoToDefinition(&args, uri)
+	case "findReferences":
+		return l.reqFindReferences(&args, uri)
+	default:
+		return "", fmt.Errorf("unsuported LSP operation call: %v", args.Operation)
+	}
+}
+
+func (l lspTool) reqGoToDefinition(args *lspArgs, uri string) (string, error) {
 	rawJSON, err := l.client.Call("request", map[string]any{
 		"method": "textDocument/definition",
 		"params": map[string]any{
@@ -137,7 +148,7 @@ func (l lspTool) Call(ctx context.Context, rawArgs string) (string, error) {
 		return "", fmt.Errorf("failed to parse returned location URI: %w", err)
 	}
 
-	absolutePath = filepath.FromSlash(parsedURI.Path)
+	absolutePath := filepath.FromSlash(parsedURI.Path)
 
 	workingDir, err := os.Getwd()
 	if err != nil {
@@ -155,4 +166,39 @@ func (l lspTool) Call(ctx context.Context, rawArgs string) (string, error) {
 		location.Range.Start.Line+1,
 		location.Range.Start.Character+1,
 	), nil
+}
+
+func (l lspTool) reqFindReferences(args *lspArgs, uri string) (string, error) {
+	rawJSON, err := l.client.Call("request", map[string]any{
+		"method": "textDocument/references",
+		"params": map[string]any{
+			"textDocument": map[string]any{
+				"uri": uri,
+			},
+			"position": map[string]any{
+				"line":      args.Line - 1,
+				"character": args.Character - 1,
+			},
+			"context": map[string]any{
+				"includeDeclaration": true,
+			},
+		},
+	})
+	if err != nil {
+		return "", fmt.Errorf("failed to request LSP references: %w", err)
+	}
+
+	var locations []lspLocation
+
+	if err := json.Unmarshal([]byte(rawJSON), &locations); err != nil {
+		return "", fmt.Errorf("failed to parse LSP response: %w", err)
+	}
+
+	if len(locations) == 0 {
+		return "No references found.", nil
+	}
+
+	fmt.Fprintf(os.Stderr, "Raw response %+v", locations)
+
+	return "", nil
 }

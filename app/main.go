@@ -8,6 +8,7 @@ import (
 	"os"
 
 	"github.com/codecrafters-io/claude-code-starter-go/app/agent"
+	"github.com/codecrafters-io/claude-code-starter-go/app/lsp"
 	"github.com/codecrafters-io/claude-code-starter-go/app/skills"
 	"github.com/codecrafters-io/claude-code-starter-go/app/tools"
 	"github.com/openai/openai-go/v3"
@@ -37,6 +38,10 @@ func main() {
 		panic("Env variable OPENROUTER_API_KEY not found")
 	}
 
+	lspClient, err := lsp.LSPClientFromEnvironment()
+	if err != nil {
+		log.Fatalf("error creating lsp client %w", err)
+	}
 	client := openai.NewClient(option.WithAPIKey(apiKey), option.WithBaseURL(baseUrl))
 
 	catalog, err := skills.NewCatalog(".claude/skills")
@@ -55,7 +60,16 @@ func main() {
 		return subagent.Run(ctx, prompt)
 	}
 
-	registry := tools.NewRegistry(tools.NewRead(), tools.NewWrite(), tools.NewBash(), tools.NewSkill(catalog, fork))
+	defaultTools := []tools.Tool{
+		tools.NewRead(), tools.NewWrite(), tools.NewBash(), tools.NewSkill(catalog, fork),
+	}
+
+	if lspClient != nil {
+		fmt.Fprint(os.Stderr, "LSP client connected\n")
+		defaultTools = append(defaultTools, tools.NewLSP(lspClient))
+	}
+
+	registry := tools.NewRegistry(defaultTools...)
 
 	runner := agent.New(agent.Config{Client: &client, Skills: catalog, Tools: registry, Model: model})
 

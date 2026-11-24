@@ -25,8 +25,9 @@ func (lspTool) Definition() Definition {
 			"type": "object",
 			"properties": map[string]any{
 				"operation": map[string]any{
-					"type": "string",
-					"enum": []string{"goToDefinition"},
+					"type":        "string",
+					"enum":        []string{"goToDefinition"},
+					"description": "The LSP operation to perform.",
 				},
 				"filePath": map[string]any{
 					"type":        "string",

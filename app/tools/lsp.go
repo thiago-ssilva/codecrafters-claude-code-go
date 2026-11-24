@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/codecrafters-io/claude-code-starter-go/app/lsp"
 )
@@ -198,7 +199,51 @@ func (l lspTool) reqFindReferences(args *lspArgs, uri string) (string, error) {
 		return "No references found.", nil
 	}
 
-	fmt.Fprintf(os.Stderr, "Raw response %+v", locations)
+	fileReferences := make(map[string][]string)
 
-	return "", nil
+	for _, location := range locations {
+		relPath, err := relPathFromURI(location.URI)
+		if err != nil {
+			return "", fmt.Errorf("failed to get relative location from %v: %w", location.URI, err)
+		}
+
+		bucket := fileReferences[relPath]
+
+		bucket = append(bucket, fmt.Sprintf("%d:%d", location.Range.Start.Line+1, location.Range.Start.Character+1))
+	}
+
+	var result strings.Builder
+
+	fmt.Fprintf(&result, "Found %d references across %d files:\n", len(locations), len(fileReferences))
+
+	for file, refs := range fileReferences {
+		fmt.Fprintf(&result, "\n%s:\n", file)
+
+		for _, ref := range refs {
+			fmt.Fprintf(&result, " Line %s\n", ref)
+		}
+	}
+
+	return result.String(), nil
+}
+
+func relPathFromURI(uri string) (string, error) {
+	parsedURI, err := url.Parse(uri)
+	if err != nil {
+		return "", fmt.Errorf("failed to parse URI: %w", err)
+	}
+
+	absolutePath := filepath.FromSlash(parsedURI.Path)
+
+	workingDir, err := os.Getwd()
+	if err != nil {
+		return "", fmt.Errorf("failed to get working directory: %w", err)
+	}
+
+	displayPath, err := filepath.Rel(workingDir, absolutePath)
+	if err != nil {
+		displayPath = absolutePath
+	}
+
+	return displayPath, nil
 }

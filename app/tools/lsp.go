@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,14 +18,11 @@ type lspArgs struct {
 	Character int    `json:"character"`
 }
 
-type lspLocation struct {
-	URI   string `json:"uri"`
-	Range struct {
-		Start struct {
-			Line      int `json:"line"`
-			Character int `json:"character"`
-		} `json:"start"`
-	} `json:"range"`
+func (a lspArgs) toLSPPosition() lsp.Position {
+	return lsp.Position{
+		Line:      a.Line - 1,
+		Character: a.Character - 1,
+	}
 }
 
 type lspTool struct {
@@ -76,178 +72,98 @@ func (l lspTool) Call(ctx context.Context, rawArgs string) (string, error) {
 		return "", err
 	}
 
-	absolutePath, err := filepath.Abs(args.FilePath)
-	if err != nil {
-		return "", err
-	}
-
-	content, err := os.ReadFile(absolutePath)
-	if err != nil {
-		return "", err
-	}
-
-	uri := (&url.URL{
-		Scheme: "file",
-		Path:   absolutePath,
-	}).String()
-
-	languageID, ok := l.client.ExtensionToLanguage[filepath.Ext(absolutePath)]
-	if !ok {
-		return "", fmt.Errorf("no LSP language configured for %q", filepath.Ext(absolutePath))
-	}
-
-	_, err = l.client.Call("notify", map[string]any{
-		"method": "textDocument/didOpen",
-		"params": map[string]any{
-			"textDocument": map[string]any{
-				"uri":        uri,
-				"languageId": languageID,
-				"version":    1,
-				"text":       string(content),
-			},
-		},
-	})
-	if err != nil {
+	if err := l.client.OpenDocument(args.FilePath); err != nil {
 		return "", fmt.Errorf("failed to open LSP document: %w", err)
 	}
 
 	switch args.Operation {
 	case "goToDefinition":
-		return l.reqGoToDefinition(&args, uri)
+		return l.goToDefinition(args)
 	case "findReferences":
-		return l.reqFindReferences(&args, uri)
+		return l.findReferences(args)
 	default:
 		return "", fmt.Errorf("unsuported LSP operation call: %v", args.Operation)
 	}
 }
 
-func (l lspTool) reqGoToDefinition(args *lspArgs, uri string) (string, error) {
-	rawJSON, err := l.client.Call("request", map[string]any{
-		"method": "textDocument/definition",
-		"params": map[string]any{
-			"textDocument": map[string]any{
-				"uri": uri,
-			},
-			"position": map[string]any{
-				"line":      args.Line - 1,
-				"character": args.Character - 1,
-			},
-		},
-	})
+func (l lspTool) goToDefinition(args lspArgs) (string, error) {
+	location, err := l.client.GoToDefinition(args.FilePath, args.toLSPPosition())
 	if err != nil {
 		return "", fmt.Errorf("failed to request LSP definition: %w", err)
 	}
 
-	var location lspLocation
-
-	if err := json.Unmarshal([]byte(rawJSON), &location); err != nil {
-		return "", fmt.Errorf("failed to parse returned location: %w", err)
-	}
-
-	parsedURI, err := url.Parse(location.URI)
+	path, err := displayPath(location)
 	if err != nil {
-		return "", fmt.Errorf("failed to parse returned location URI: %w", err)
-	}
-
-	absolutePath := filepath.FromSlash(parsedURI.Path)
-
-	workingDir, err := os.Getwd()
-	if err != nil {
-		return "", fmt.Errorf("failed to get working directory: %w", err)
-	}
-
-	displayPath, err := filepath.Rel(workingDir, absolutePath)
-	if err != nil {
-		displayPath = absolutePath
+		return "", fmt.Errorf("failed to get relative location from %v: %w", location.URI, err)
 	}
 
 	return fmt.Sprintf(
 		"%s:%d:%d",
-		displayPath,
+		path,
 		location.Range.Start.Line+1,
 		location.Range.Start.Character+1,
 	), nil
 }
 
-func (l lspTool) reqFindReferences(args *lspArgs, uri string) (string, error) {
-	rawJSON, err := l.client.Call("request", map[string]any{
-		"method": "textDocument/references",
-		"params": map[string]any{
-			"textDocument": map[string]any{
-				"uri": uri,
-			},
-			"position": map[string]any{
-				"line":      args.Line - 1,
-				"character": args.Character - 1,
-			},
-			"context": map[string]any{
-				"includeDeclaration": true,
-			},
-		},
-	})
+func (l lspTool) findReferences(args lspArgs) (string, error) {
+	locations, err := l.client.FindReferences(args.FilePath, args.toLSPPosition())
 	if err != nil {
 		return "", fmt.Errorf("failed to request LSP references: %w", err)
-	}
-
-	var locations []lspLocation
-
-	if err := json.Unmarshal([]byte(rawJSON), &locations); err != nil {
-		return "", fmt.Errorf("failed to parse LSP response: %w", err)
 	}
 
 	if len(locations) == 0 {
 		return "No references found.", nil
 	}
 
-	fileReferences := make(map[string][]string)
+	fileReferences := make(map[string][]lsp.Position)
 
 	for _, location := range locations {
-		relPath, err := relPathFromURI(location.URI)
+		path, err := displayPath(location)
 		if err != nil {
 			return "", fmt.Errorf("failed to get relative location from %v: %w", location.URI, err)
 		}
 
-		bucket := fileReferences[relPath]
-
-		bucket = append(bucket, fmt.Sprintf("%d:%d", location.Range.Start.Line+1, location.Range.Start.Character+1))
-
-		fileReferences[relPath] = bucket
+		fileReferences[path] = append(
+			fileReferences[path],
+			location.Range.Start,
+		)
 	}
 
 	var result strings.Builder
 
 	fmt.Fprintf(&result, "Found %d references across %d files:\n", len(locations), len(fileReferences))
 
-	for file, refs := range fileReferences {
+	for file, positions := range fileReferences {
 		fmt.Fprintf(&result, "\n%s:\n", file)
 
-		for _, ref := range refs {
-			fmt.Fprintf(&result, " Line %s\n", ref)
+		for _, pos := range positions {
+			fmt.Fprintf(
+				&result,
+				" Line %d:%d\n",
+				pos.Line+1,
+				pos.Character+1,
+			)
 		}
 	}
-
-	fmt.Fprint(os.Stderr, "debug:", result.String())
 
 	return result.String(), nil
 }
 
-func relPathFromURI(uri string) (string, error) {
-	parsedURI, err := url.Parse(uri)
+func displayPath(loc lsp.Location) (string, error) {
+	path, err := loc.Path()
 	if err != nil {
-		return "", fmt.Errorf("failed to parse URI: %w", err)
+		return "", err
 	}
 
-	absolutePath := filepath.FromSlash(parsedURI.Path)
-
-	workingDir, err := os.Getwd()
+	cwd, err := os.Getwd()
 	if err != nil {
-		return "", fmt.Errorf("failed to get working directory: %w", err)
+		return "", fmt.Errorf("get working directory: %w", err)
 	}
 
-	displayPath, err := filepath.Rel(workingDir, absolutePath)
+	relativePath, err := filepath.Rel(cwd, path)
 	if err != nil {
-		displayPath = absolutePath
+		return path, nil
 	}
 
-	return displayPath, nil
+	return relativePath, nil
 }

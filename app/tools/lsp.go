@@ -2,9 +2,31 @@ package tools
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
 
 	"github.com/codecrafters-io/claude-code-starter-go/app/lsp"
 )
+
+type lspArgs struct {
+	Operation string `json:"operation"`
+	FilePath  string `json:"filePath"`
+	Line      int    `json:"line"`
+	Character int    `json:"character"`
+}
+
+type lspLocation struct {
+	URI   string `json:"uri"`
+	Range struct {
+		Start struct {
+			Line      int `json:"line"`
+			Character int `json:"character"`
+		} `json:"start"`
+	} `json:"range"`
+}
 
 type lspTool struct {
 	client *lsp.LSPClient
@@ -46,6 +68,92 @@ func (lspTool) Definition() Definition {
 	}
 }
 
-func (lspTool) Call(ctx context.Context, rawArgs string) (string, error) {
-	return "LSP is not implemented yet", nil
+func (l lspTool) Call(ctx context.Context, rawArgs string) (string, error) {
+	var args lspArgs
+
+	if err := json.Unmarshal([]byte(rawArgs), &args); err != nil {
+		return "", err
+	}
+
+	absolutePath, err := filepath.Abs(args.FilePath)
+	if err != nil {
+		return "", err
+	}
+
+	content, err := os.ReadFile(absolutePath)
+	if err != nil {
+		return "", err
+	}
+
+	uri := (&url.URL{
+		Scheme: "file",
+		Path:   absolutePath,
+	}).String()
+
+	languageID, ok := l.client.ExtensionToLanguage[filepath.Ext(absolutePath)]
+
+	if !ok {
+		return "", fmt.Errorf("no LSP language configured for %q", filepath.Ext(absolutePath))
+	}
+
+	_, err = l.client.Call("notify", map[string]any{
+		"method": "textDocument/didOpen",
+		"params": map[string]any{
+			"textDocument": map[string]any{
+				"uri":        uri,
+				"languageId": languageID,
+				"version":    1,
+				"text":       content,
+			},
+		},
+	})
+	if err != nil {
+		return "", fmt.Errorf("failed to open LSP document: %w", err)
+	}
+
+	rawJSON, err := l.client.Call("request", map[string]any{
+		"method": "textDocument/definition",
+		"params": map[string]any{
+			"textDocument": map[string]any{
+				"uri": uri,
+			},
+			"position": map[string]any{
+				"line":      args.Line - 1,
+				"character": args.Character - 1,
+			},
+		},
+	})
+	if err != nil {
+		return "", fmt.Errorf("failed to request LSP definition: %w", err)
+	}
+
+	var location lspLocation
+
+	if err := json.Unmarshal([]byte(rawJSON), &location); err != nil {
+		return "", fmt.Errorf("failed to parse returned location: %w", err)
+	}
+
+	parsedURI, err := url.Parse(location.URI)
+	if err != nil {
+		return "", fmt.Errorf("failed to parse returned location URI: %w", err)
+	}
+
+	absolutePath = filepath.FromSlash(parsedURI.Path)
+
+	workingDir, err := os.Getwd()
+	if err != nil {
+		return "", fmt.Errorf("failed to get working directory: %w", err)
+	}
+
+	displayPath, err := filepath.Rel(workingDir, absolutePath)
+	if err != nil {
+		displayPath = absolutePath
+	}
+
+	return fmt.Sprintf(
+		"%s:%d:%d",
+		displayPath,
+		location.Range.Start.Line+1,
+		location.Range.Start.Character+1,
+	), nil
 }

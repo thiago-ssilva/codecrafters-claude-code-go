@@ -10,13 +10,13 @@ type writeArgs struct {
 	FilePath string `json:"file_path"`
 	Content  string `json:"content"`
 }
-type Write struct{}
+type writeTool struct{}
 
-func NewWrite() *Write {
-	return &Write{}
+func NewWrite() *writeTool {
+	return &writeTool{}
 }
 
-func (Write) Definition() Definition {
+func (writeTool) Definition() Definition {
 	return Definition{
 		Name:        "Write",
 		Description: "Write content to a file",
@@ -38,7 +38,7 @@ func (Write) Definition() Definition {
 	}
 }
 
-func (Write) Call(ctx context.Context, rawArgs string) (string, error) {
+func (writeTool) Call(ctx context.Context, rawArgs string) (string, error) {
 	var args writeArgs
 
 	if err := json.Unmarshal([]byte(rawArgs), &args); err != nil {

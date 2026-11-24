@@ -12,18 +12,18 @@ type skillArgs struct {
 	Args string `json:"args"`
 }
 
-type ForkFn func(ctx context.Context, prompt string) (string, error)
+type forkFn func(ctx context.Context, prompt string) (string, error)
 
-type Skill struct {
+type skillTool struct {
 	catalog *skills.Catalog
-	fork    ForkFn
+	fork    forkFn
 }
 
-func NewSkill(catalog *skills.Catalog, fork ForkFn) *Skill {
-	return &Skill{catalog: catalog, fork: fork}
+func NewSkill(catalog *skills.Catalog, fork forkFn) *skillTool {
+	return &skillTool{catalog: catalog, fork: fork}
 }
 
-func (Skill) Definition() Definition {
+func (skillTool) Definition() Definition {
 	return Definition{
 		Name:        "Skill",
 		Description: "Load a skill's instructions into the conversation",
@@ -45,7 +45,7 @@ func (Skill) Definition() Definition {
 	}
 }
 
-func (s Skill) Call(ctx context.Context, rawArgs string) (string, error) {
+func (s skillTool) Call(ctx context.Context, rawArgs string) (string, error) {
 	var args skillArgs
 	if err := json.Unmarshal([]byte(rawArgs), &args); err != nil {
 		return "", err

@@ -6,9 +6,6 @@ import (
 	"github.com/codecrafters-io/claude-code-starter-go/app/lsp"
 )
 
-//	type readArgs struct {
-//		FilePath string `json:"file_path"`
-//	}
 type lspTool struct {
 	client *lsp.LSPClient
 }
@@ -50,16 +47,5 @@ func (lspTool) Definition() Definition {
 }
 
 func (lspTool) Call(ctx context.Context, rawArgs string) (string, error) {
-	// var args readArgs
-	// if err := json.Unmarshal([]byte(rawArgs), &args); err != nil {
-	// 	return "", err
-	// }
-	//
-	// data, err := os.ReadFile(args.FilePath)
-	// if err != nil {
-	// 	return "", err
-	// }
-	//
-	// return string(data), nil
 	return "LSP is not implemented yet", nil
 }

@@ -9,13 +9,13 @@ import (
 type bashArgs struct {
 	Command string `json:"command"`
 }
-type Bash struct{}
+type bashTool struct{}
 
-func NewBash() *Bash {
-	return &Bash{}
+func NewBash() *bashTool {
+	return &bashTool{}
 }
 
-func (Bash) Definition() Definition {
+func (bashTool) Definition() Definition {
 	return Definition{
 		Name:        "Bash",
 		Description: "Execute a shell command",
@@ -32,7 +32,7 @@ func (Bash) Definition() Definition {
 	}
 }
 
-func (Bash) Call(ctx context.Context, rawArgs string) (string, error) {
+func (bashTool) Call(ctx context.Context, rawArgs string) (string, error) {
 	var args bashArgs
 
 	if err := json.Unmarshal([]byte(rawArgs), &args); err != nil {

@@ -72,7 +72,7 @@ func (l lspTool) Call(ctx context.Context, rawArgs string) (string, error) {
 		return "", fmt.Errorf("decode LSP arguments: %w", err)
 	}
 
-	if err := l.client.OpenDocument(args.FilePath); err != nil {
+	if err := l.client.DidOpen(args.FilePath); err != nil {
 		return "", fmt.Errorf("open LSP document %q: %w", args.FilePath, err)
 	}
 
@@ -173,7 +173,7 @@ func (l lspTool) findReferences(args lspArgs) (string, error) {
 }
 
 func displayPath(loc lsp.Location) (string, error) {
-	path, err := loc.Path()
+	path, err := loc.URI.Path()
 	if err != nil {
 		return "", err
 	}

@@ -66,7 +66,7 @@ func main() {
 
 	if lspClient != nil {
 		fmt.Fprint(os.Stderr, "LSP client connected\n")
-		defaultTools = append(defaultTools, tools.NewLSP(lspClient))
+		defaultTools = append(defaultTools, tools.NewLSP(lspClient), tools.NewWrite())
 	}
 
 	registry := tools.NewRegistry(defaultTools...)

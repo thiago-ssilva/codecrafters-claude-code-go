@@ -6,31 +6,23 @@ import (
 	"path/filepath"
 )
 
-func (l *LSPClient) DidOpen(path string) error {
-	languageID, ok := l.ExtensionToLanguage[filepath.Ext(path)]
-	if !ok {
-		return fmt.Errorf("no LSP language configured for %q", filepath.Ext(path))
-	}
+type textDocumentItem struct {
+	textDocumentIdentifier
+	LanguageID string `json:"languageId"`
+	Version    int    `json:"version"`
+	Text       string `json:"text"`
+}
 
-	uri, err := pathToURI(path)
-	if err != nil {
-		return err
-	}
+type versionedTextDocumentIdentifier struct {
+	textDocumentIdentifier
+	Version int `json:"version"`
+}
 
-	content, err := os.ReadFile(path)
-	if err != nil {
-		return fmt.Errorf("read document content: %w", err)
-	}
-
-	_, err = l.Call("notify", map[string]any{
+func (l *LSPClient) didOpen(doc textDocumentItem) error {
+	_, err := l.Call("notify", map[string]any{
 		"method": "textDocument/didOpen",
 		"params": map[string]any{
-			"textDocument": map[string]any{
-				"uri":        uri,
-				"languageId": languageID,
-				"version":    1,
-				"text":       string(content),
-			},
+			"textDocument": doc,
 		},
 	})
 	if err != nil {
@@ -38,4 +30,68 @@ func (l *LSPClient) DidOpen(path string) error {
 	}
 
 	return nil
+}
+
+func (l *LSPClient) didChange(doc versionedTextDocumentIdentifier) error {
+	path, err := doc.URI.Path()
+	if err != nil {
+		return err
+	}
+
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	_, err = l.Call("notify", map[string]any{
+		"method": "textDocument/didChange",
+		"params": map[string]any{
+			"textDocument": doc,
+			"contentChanges": []map[string]any{{
+				"text": string(content),
+			}},
+		},
+	})
+	if err != nil {
+		return fmt.Errorf("send didChange notification: %w", err)
+	}
+
+	return nil
+}
+
+func (l *LSPClient) ensureOpen(path string) (DocumentURI, error) {
+	uri, err := pathToURI(path)
+	if err != nil {
+		return "", err
+	}
+
+	if _, exists := l.openDocuments[uri]; exists {
+		return uri, nil
+	}
+
+	ext := filepath.Ext(path)
+
+	languageID, supported := l.ExtensionToLanguage[ext]
+
+	if !supported {
+		return "", fmt.Errorf("no LSP language configured for %q", ext)
+	}
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("read document: %w", err)
+	}
+
+	doc := textDocumentItem{
+		URI:        uri,
+		LanguageID: languageID,
+		Version:    1,
+		Text:       string(content),
+	}
+
+	if err := l.didOpen(doc); err != nil {
+		return "", err
+	}
+
+	l.openDocuments[uri] = doc.Version
+
+	return uri, nil
 }

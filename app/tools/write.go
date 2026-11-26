@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 )
 
@@ -10,10 +11,19 @@ type writeArgs struct {
 	FilePath string `json:"file_path"`
 	Content  string `json:"content"`
 }
-type writeTool struct{}
 
-func NewWrite() *writeTool {
-	return &writeTool{}
+type DocumentSyncer interface {
+	SyncDocument(path string) error
+}
+
+type writeTool struct {
+	syncer DocumentSyncer
+}
+
+func NewWrite(syncer DocumentSyncer) *writeTool {
+	return &writeTool{
+		syncer: syncer,
+	}
 }
 
 func (writeTool) Definition() Definition {
@@ -38,16 +48,22 @@ func (writeTool) Definition() Definition {
 	}
 }
 
-func (writeTool) Call(ctx context.Context, rawArgs string) (string, error) {
+func (w writeTool) Call(ctx context.Context, rawArgs string) (string, error) {
 	var args writeArgs
 
 	if err := json.Unmarshal([]byte(rawArgs), &args); err != nil {
-		return "", err
+		return "", fmt.Errorf("failed to parse arguments: %w", err)
 	}
 
 	err := os.WriteFile(args.FilePath, []byte(args.Content), 0o644)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("failed to write new file content: %w", err)
+	}
+
+	if w.syncer != nil {
+		if err := w.syncer.SyncDocument(args.FilePath); err != nil {
+			return "", fmt.Errorf("file written but synchronization failed: %w", err)
+		}
 	}
 
 	return "OK", nil

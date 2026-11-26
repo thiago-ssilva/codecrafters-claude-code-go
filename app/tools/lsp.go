@@ -72,10 +72,6 @@ func (l lspTool) Call(ctx context.Context, rawArgs string) (string, error) {
 		return "", fmt.Errorf("decode LSP arguments: %w", err)
 	}
 
-	if err := l.client.DidOpen(args.FilePath); err != nil {
-		return "", fmt.Errorf("open LSP document %q: %w", args.FilePath, err)
-	}
-
 	switch args.Operation {
 	case "goToDefinition":
 		return l.goToDefinition(args)

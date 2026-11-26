@@ -61,13 +61,20 @@ func main() {
 	}
 
 	defaultTools := []tools.Tool{
-		tools.NewRead(), tools.NewWrite(), tools.NewBash(), tools.NewSkill(catalog, fork),
+		tools.NewRead(),
+		tools.NewBash(),
+		tools.NewSkill(catalog, fork),
 	}
+
+	var syncer tools.DocumentSyncer
 
 	if lspClient != nil {
 		fmt.Fprint(os.Stderr, "LSP client connected\n")
+		syncer = lspClient
 		defaultTools = append(defaultTools, tools.NewLSP(lspClient))
 	}
+
+	defaultTools = append(defaultTools, tools.NewWrite(syncer))
 
 	registry := tools.NewRegistry(defaultTools...)
 

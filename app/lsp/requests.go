@@ -14,10 +14,6 @@ type Range struct {
 	Start Position `json:"start"`
 }
 
-type textDocumentIdentifier struct {
-	URI DocumentURI `json:"uri"`
-}
-
 type textDocumentPositionParams struct {
 	TextDocument textDocumentIdentifier `json:"textDocument"`
 	Position     Position               `json:"position"`
@@ -33,12 +29,12 @@ type referenceParams struct {
 }
 
 type Location struct {
-	URI   DocumentURI `json:"uri"`
-	Range Range       `json:"range"`
+	textDocumentIdentifier
+	Range Range `json:"range"`
 }
 
 func (l *LSPClient) FindReferences(path string, position Position) ([]Location, error) {
-	uri, err := pathToURI(path)
+	uri, err := l.ensureOpen(path)
 	if err != nil {
 		return nil, err
 	}
@@ -69,7 +65,7 @@ func (l *LSPClient) FindReferences(path string, position Position) ([]Location, 
 }
 
 func (l *LSPClient) GoToDefinition(path string, position Position) (Location, error) {
-	uri, err := pathToURI(path)
+	uri, err := l.ensureOpen(path)
 	if err != nil {
 		return Location{}, err
 	}

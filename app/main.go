@@ -40,7 +40,7 @@ func main() {
 
 	lspClient, err := lsp.LSPClientFromEnvironment()
 	if err != nil {
-		log.Fatalf("error creating lsp client %w", err)
+		log.Fatalf("error creating lsp client: %v", err)
 	}
 	client := openai.NewClient(option.WithAPIKey(apiKey), option.WithBaseURL(baseUrl))
 

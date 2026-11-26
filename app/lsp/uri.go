@@ -6,8 +6,6 @@ import (
 	"path/filepath"
 )
 
-type DocumentURI string
-
 func pathToURI(path string) (DocumentURI, error) {
 	absolutePath, err := filepath.Abs(path)
 	if err != nil {

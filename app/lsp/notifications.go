@@ -6,23 +6,11 @@ import (
 	"path/filepath"
 )
 
-type textDocumentItem struct {
-	textDocumentIdentifier
-	LanguageID string `json:"languageId"`
-	Version    int    `json:"version"`
-	Text       string `json:"text"`
-}
-
-type versionedTextDocumentIdentifier struct {
-	textDocumentIdentifier
-	Version int `json:"version"`
-}
-
 func (l *LSPClient) didOpen(doc textDocumentItem) error {
 	_, err := l.Call("notify", map[string]any{
 		"method": "textDocument/didOpen",
-		"params": map[string]any{
-			"textDocument": doc,
+		"params": didOpenTextDocumentParams{
+			TextDocument: doc,
 		},
 	})
 	if err != nil {
@@ -35,19 +23,19 @@ func (l *LSPClient) didOpen(doc textDocumentItem) error {
 func (l *LSPClient) didChange(doc versionedTextDocumentIdentifier) error {
 	path, err := doc.URI.Path()
 	if err != nil {
-		return err
+		return fmt.Errorf("resolve document path for didChange: %w", err)
 	}
 
 	content, err := os.ReadFile(path)
 	if err != nil {
-		return err
+		return fmt.Errorf("read document %q for didChange: %w", path, err)
 	}
 	_, err = l.Call("notify", map[string]any{
 		"method": "textDocument/didChange",
-		"params": map[string]any{
-			"textDocument": doc,
-			"contentChanges": []map[string]any{{
-				"text": string(content),
+		"params": didChangeTextDocumentParams{
+			TextDocument: doc,
+			ContentChanges: []fullDocumentContentChange{{
+				Text: string(content),
 			}},
 		},
 	})
@@ -77,7 +65,7 @@ func (l *LSPClient) ensureOpen(path string) (DocumentURI, error) {
 	}
 	content, err := os.ReadFile(path)
 	if err != nil {
-		return "", fmt.Errorf("read document: %w", err)
+		return "", fmt.Errorf("read document %q for didOpen: %w", path, err)
 	}
 
 	doc := textDocumentItem{

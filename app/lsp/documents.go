@@ -1,15 +1,15 @@
 package lsp
 
-func (c *LSPClient) SyncDocument(path string) error {
+func (l *LSPClient) SyncDocument(path string) error {
 	uri, err := pathToURI(path)
 	if err != nil {
 		return err
 	}
 
-	fileVersion, isOpen := c.openDocuments[uri]
+	fileVersion, isOpen := l.openDocuments[uri]
 
 	if !isOpen {
-		_, err := c.ensureOpen(path)
+		_, err := l.ensureOpen(path)
 		return err
 	}
 
@@ -20,12 +20,12 @@ func (c *LSPClient) SyncDocument(path string) error {
 		Version: next,
 	}
 
-	err = c.didChange(doc)
+	err = l.didChange(doc)
 	if err != nil {
 		return err
 	}
 
-	c.openDocuments[uri] = next
+	l.openDocuments[uri] = next
 
 	return nil
 }

@@ -5,34 +5,6 @@ import (
 	"fmt"
 )
 
-type Position struct {
-	Line      int `json:"line"`
-	Character int `json:"character"`
-}
-
-type Range struct {
-	Start Position `json:"start"`
-}
-
-type textDocumentPositionParams struct {
-	TextDocument textDocumentIdentifier `json:"textDocument"`
-	Position     Position               `json:"position"`
-}
-
-type referenceContext struct {
-	IncludeDeclaration bool `json:"includeDeclaration"`
-}
-
-type referenceParams struct {
-	textDocumentPositionParams
-	Context referenceContext `json:"context"`
-}
-
-type Location struct {
-	textDocumentIdentifier
-	Range Range `json:"range"`
-}
-
 func (l *LSPClient) FindReferences(path string, position Position) ([]Location, error) {
 	uri, err := l.ensureOpen(path)
 	if err != nil {
@@ -57,7 +29,7 @@ func (l *LSPClient) FindReferences(path string, position Position) ([]Location, 
 
 	var locations []Location
 
-	if err := json.Unmarshal([]byte(rawJSON), &locations); err != nil {
+	if err := json.Unmarshal(rawJSON, &locations); err != nil {
 		return nil, fmt.Errorf("decode references response: %w", err)
 	}
 
@@ -85,7 +57,7 @@ func (l *LSPClient) GoToDefinition(path string, position Position) (Location, er
 
 	var location Location
 
-	if err := json.Unmarshal([]byte(rawJSON), &location); err != nil {
+	if err := json.Unmarshal(rawJSON, &location); err != nil {
 		return Location{}, fmt.Errorf("decode definition response: %w", err)
 	}
 

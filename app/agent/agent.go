@@ -40,7 +40,7 @@ func (a *Agent) Run(ctx context.Context, prompt string) (string, error) {
 		completion, err := a.client.Chat.Completions.New(ctx, openai.ChatCompletionNewParams{
 			Model:    a.model,
 			Messages: messages,
-			Tools:    toOpenAITools(a.tools.Definitions()),
+			Tools:    a.toOpenAITools(),
 		})
 		if err != nil {
 			return "", err
@@ -85,7 +85,11 @@ func (a *Agent) executeTools(ctx context.Context, calls []openai.ChatCompletionM
 	return messages
 }
 
-func toOpenAITools(definitions []tools.Definition) []openai.ChatCompletionToolUnionParam {
+func (a *Agent) toOpenAITools() []openai.ChatCompletionToolUnionParam {
+	if a.tools == nil {
+		return nil
+	}
+	definitions := a.tools.Definitions()
 	out := make([]openai.ChatCompletionToolUnionParam, len(definitions))
 
 	for i, d := range definitions {

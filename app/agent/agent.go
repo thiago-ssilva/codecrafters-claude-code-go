@@ -17,6 +17,8 @@ type Agent struct {
 	model  string
 }
 
+type AgentOption func(*Agent)
+
 type Config struct {
 	Client *openai.Client
 	Skills *skills.Catalog
@@ -24,8 +26,8 @@ type Config struct {
 	Model  string
 }
 
-func New(cfg Config) *Agent {
-	return &Agent{client: cfg.Client, skills: cfg.Skills, tools: cfg.Tools, model: cfg.Model}
+func New(client *openai.Client, model string) *Agent {
+	return &Agent{client: client, model: model}
 }
 
 func (a *Agent) Run(ctx context.Context, prompt string) (string, error) {

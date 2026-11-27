@@ -26,8 +26,24 @@ type Config struct {
 	Model  string
 }
 
-func New(client *openai.Client, model string) *Agent {
-	return &Agent{client: client, model: model}
+func New(client *openai.Client, model string, options ...AgentOption) *Agent {
+	a := &Agent{client: client, model: model}
+	for _, opt := range options {
+		opt(a)
+	}
+	return a
+}
+
+func WithTools(tools *tools.Registry) AgentOption {
+	return func(a *Agent) {
+		a.tools = tools
+	}
+}
+
+func WithSkills(skills *skills.Catalog) AgentOption {
+	return func(a *Agent) {
+		a.skills = skills
+	}
 }
 
 func (a *Agent) Run(ctx context.Context, prompt string) (string, error) {

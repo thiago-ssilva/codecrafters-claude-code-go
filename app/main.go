@@ -50,8 +50,8 @@ func main() {
 	}
 
 	fork := func(ctx context.Context, prompt string) (string, error) {
-		// subTools := tools.NewRegistry(tools.NewRead())
-		subagent := agent.New(&client, model)
+		subTools := tools.NewRegistry(tools.NewRead())
+		subagent := agent.New(&client, model, agent.WithTools(subTools))
 
 		return subagent.Run(ctx, prompt)
 	}
@@ -72,10 +72,14 @@ func main() {
 
 	defaultTools = append(defaultTools, tools.NewWrite(syncer))
 
-	// registry := tools.NewRegistry(defaultTools...)
+	registry := tools.NewRegistry(defaultTools...)
 
-	// runner := agent.New(agent.Config{Client: &client, Skills: catalog, Tools: registry, Model: model})
-	runner := agent.New(&client, model)
+	runner := agent.New(
+		&client,
+		model,
+		agent.WithTools(registry),
+		agent.WithSkills(catalog),
+	)
 
 	resp, err := runner.Run(context.Background(), prompt)
 	if err != nil {
